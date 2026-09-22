@@ -1,0 +1,72 @@
+# ЭТОТ ФАЙЛ НАДО ПОЛОЖИТЬ В РЕПОЗИТОРИЙ ПО ПУТИ:
+#     .github/workflows/fly.yml
+#
+# На GitHub с телефона: "Add file" -> "Create new file", в поле имени
+# набери целиком `.github/workflows/fly.yml` (слэши сами создадут папки),
+# вставь содержимое ниже, "Commit changes".
+#
+# Что делает: при каждом пуше создаёт приложение на Fly, если его ещё нет,
+# создаёт том, передаёт токены из секретов GitHub и деплоит.
+# Всё, что нужно от тебя, — три секрета в настройках репозитория.
+
+name: Deploy to Fly.io
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:          # кнопка "Run workflow" — запуск вручную
+
+jobs:
+  deploy:
+    name: Деплой бота
+    runs-on: ubuntu-latest
+    concurrency: deploy-beletiki
+
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      FLY_APP: beletiki-bot         # ДОЛЖНО совпадать с app в fly.toml
+      FLY_REGION: fra
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Создать приложение, если его ещё нет
+        run: |
+          if flyctl status -a "$FLY_APP" >/dev/null 2>&1; then
+            echo "Приложение $FLY_APP уже существует."
+          else
+            flyctl apps create "$FLY_APP" --org personal
+          fi
+
+      - name: Создать том для истории цен, если его ещё нет
+        run: |
+          if flyctl volumes list -a "$FLY_APP" | grep -q beletiki_data; then
+            echo "Том уже есть."
+          else
+            flyctl volumes create beletiki_data \
+              -a "$FLY_APP" -r "$FLY_REGION" -s 1 -y
+          fi
+
+      - name: Передать токены приложению
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          AVIASALES_TOKEN: ${{ secrets.AVIASALES_TOKEN }}
+          ALLOWED_USERS: ${{ secrets.ALLOWED_USERS }}
+        run: |
+          # --stage кладёт секреты, но не перезапускает приложение:
+          # их применит следующий шаг, одним общим деплоем.
+          flyctl secrets set --stage -a "$FLY_APP" \
+            BOT_TOKEN="$BOT_TOKEN" \
+            AVIASALES_TOKEN="$AVIASALES_TOKEN" \
+            ALLOWED_USERS="$ALLOWED_USERS"
+
+      - name: Задеплоить
+        # --ha=false — одна машина, а не две. У бота один том и один
+        # long polling: второй экземпляр просто отберёт у первого соединение
+        # с Telegram и оба будут спотыкаться.
+        run: flyctl deploy --remote-only --ha=false -a "$FLY_APP"
+
+      - name: Показать статус
+        run: flyctl status -a "$FLY_APP"

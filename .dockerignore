@@ -1,0 +1,19 @@
+# Что не нужно отправлять в сборку — меньше грузить с телефона.
+__pycache__/
+*.pyc
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.git/
+.github/
+.venv/
+*.md
+*.zip
+.gitignore
+github-workflow-fly.yml
+
+# selftest.py и selftest_net.py намеренно НЕ исключены: с ними можно
+# продиагностировать живой контейнер прямо на Fly —
+#   fly ssh console -a <имя> -C "python /app/selftest.py"

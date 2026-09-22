@@ -1,0 +1,46 @@
+# Конфигурация Fly.io для beletiki.
+#
+# ВАЖНО: имя приложения глобально уникально на весь Fly. Замени "beletiki-bot"
+# на своё (например, beletiki-sargeist) — и здесь, и в .github/workflows/fly.yml.
+
+app = "beletiki-bot"
+primary_region = "fra"        # Франкфурт — ближайший к Братиславе
+
+[build]
+  dockerfile = "Dockerfile"
+
+# Никакой секции [http_service] здесь нет, и это намеренно: бот работает
+# на long polling и не принимает входящих запросов. Без сервиса Fly не
+# усыпляет машину — она крутится непрерывно, что нам и нужно.
+
+[env]
+  DATA_DIR = "/data"
+  TZ = "Europe/Bratislava"
+  MPLBACKEND = "Agg"
+  MPLCONFIGDIR = "/tmp/mpl"
+  DEFAULT_ORIGIN = "BTS"
+  DEFAULT_CURRENCY = "EUR"
+  CHECK_INTERVAL_MIN = "30"
+  ALERT_DROP_PCT = "5"
+  MAX_COUNTRY_CITIES = "12"
+
+# Том для базы: история цен и прогноз переживают передеплой.
+# initial_size нужен, чтобы fly deploy создал том сам, если его ещё нет.
+[[mounts]]
+  source = "beletiki_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+  cpus = 1
+
+# Про память, по замерам на этом же коде:
+#   в покое               ~123 МБ
+#   пик при отрисовке     ~169 МБ
+#   утечки за 10 циклов   нет
+# 256mb ($1.94/мес) технически влезает, но запаса остаётся ~85 МБ — если
+# совпадут две отрисовки разом, машину прибьёт по OOM. 512mb ($3.19/мес)
+# берём ради спокойствия. Захочешь сэкономить $15 в год — поменяй на
+# "256mb" и последи за логами на предмет "Out of memory".
